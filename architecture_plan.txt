@@ -1,0 +1,338 @@
+# Event Scraper System — Phase 1 Build Plan
+
+## 0. Context for the agent building this
+
+This is Phase 1 of a multi-phase system. Phase 1 must work standalone, but must
+NOT make decisions that block future phases. Specifically:
+
+- Phase 2 will add per-event-website "deep scrapers" (exhibitor lists, extra
+  contacts, arbitrary official-website content). Phase 1 must not assume an
+  event's data comes from only one source/page.
+- The schema must support migrations without data loss. Use Alembic from day
+  one, even though Phase 1's schema is simple.
+- Everything messy (raw scrapes, pending reviews, match scores) lives in the
+  **working DB**. Only clean, deduplicated, human-or-auto-approved records get
+  pushed to the **registry DB** (the "main DB", permanent public store).
+- The registry DB is WRITE-ONLY from this system's perspective. We never read
+  it back, never query it for dedup decisions, never depend on its state.
+  Treat it as a one-way export target, like a webhook with a table.
+
+Stack: Python, SQLAlchemy ORM, SQLite (Phase 1) with connection string
+swappable to Postgres later, Streamlit for the review UI, rapidfuzz for
+matching, pytest + a screenshot/visual verification step for scraper tests.
+
+---
+
+## 1. Architecture overview
+
+```
+ ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
+ │  Source A    │   │  Source B    │   │  Source C    │   (N sources, each
+ │  scraper     │   │  scraper     │   │  scraper     │    its own module)
+ └──────┬──────┘   └──────┬──────┘   └──────┬──────┘
+        │                 │                 │
+        └────────┬────────┴────────┬────────┘
+                  ▼                 
+         ┌──────────────────┐
+         │   raw_events      │  (append-only, one row per source item,
+         │   raw_venues      │   tagged by phase: listing / detail / venue)
+         └────────┬──────────┘
+                  ▼
+         ┌──────────────────┐
+         │  Matching engine  │  (rapidfuzz, multi-signal scoring)
+         └────────┬──────────┘
+                  ▼
+        score >= auto_threshold ?
+         ┌────┴────┐
+         ▼          ▼
+   auto-merge   review_queue ──► Streamlit UI ──► human decision
+         │                              │
+         └──────────────┬───────────────┘
+                        ▼
+              ┌──────────────────┐
+              │  events (clean)   │
+              │  venues (clean)   │   <-- WORKING DB, canonical tables
+              │  event_venue      │
+              └────────┬──────────┘
+                        ▼
+              one-way export job
+                        ▼
+              ┌──────────────────┐
+              │   REGISTRY DB     │   <-- separate DB, write-only,
+              │  (main, permanent)│       public source of truth
+              └──────────────────┘
+```
+
+---
+
+## 2. Working DB schema (SQLAlchemy models)
+
+### `sources`
+Static config table, one row per website we scrape.
+- `id`, `name`, `base_url`, `is_active`, `notes`
+- `consecutive_seen_threshold` (int, default 8) — used for early-stop logic
+- `last_run_at`, `last_new_event_found_at`
+
+### `raw_events`
+Append-only. Every scrape writes here first, never deleted, never edited in
+place (new scrape of same source_event_id = new row, or upsert the raw
+payload but keep `first_seen_at`/`last_seen_at`). This is the audit trail and
+also the input to Phase 2 enrichment later.
+- `id`
+- `source_id` (FK -> sources)
+- `source_event_id` (nullable — some sites won't have a clean id)
+- `source_url` (unique together with source_id if no source_event_id)
+- `phase` (enum: `listing`, `detail`, `venue_page`) — which scrape stage
+  produced this fragment
+- `raw_payload` (JSON — everything scraped, unstructured, schema-flexible on
+  purpose so Phase 2 fields can be added without migration)
+- `parsed_title`, `parsed_date_start`, `parsed_date_end`, `parsed_venue_name`,
+  `parsed_venue_address`, `parsed_official_website`, `parsed_contact`
+  (these are the normalized fields pulled out of raw_payload for matching —
+  keep raw_payload as source of truth, these are derived/indexed copies)
+- `first_seen_at`, `last_seen_at`, `scrape_run_id` (FK -> scrape_runs)
+- `matched_event_id` (nullable FK -> events) — set once matching engine or
+  human resolves it
+- `match_status` (enum: `pending`, `auto_merged`, `needs_review`,
+  `manually_merged`, `manually_rejected`)
+
+### `raw_venues`
+Same idea as raw_events but for venue-page scrapes (Phase can come from event
+detail page OR a dedicated venue page — both land here).
+- `id`, `source_id`, `source_url`, `raw_payload` (JSON)
+- `parsed_name`, `parsed_address`, `parsed_lat`, `parsed_lng`, `parsed_contact`
+- `matched_venue_id` (nullable FK -> venues)
+- `match_status`
+
+### `events` (canonical, clean)
+- `id`, `title`, `description`, `date_start`, `date_end`
+- `official_website` (nullable — important match signal AND the hook Phase 2
+  enrichers will use to go scrape the event's own site)
+- `canonical_venue_id` (FK -> venues, nullable if unknown)
+- `created_at`, `updated_at`
+- `exported_to_registry_at` (nullable — null means "needs export")
+
+### `venues` (canonical, clean)
+- `id`, `name`, `address`, `lat`, `lng`, `contact_info`
+- `created_at`, `updated_at`
+- `exported_to_registry_at`
+
+### `event_sources` (provenance link)
+Which raw_events fed into which canonical event.
+- `event_id` (FK), `raw_event_id` (FK), `role` (e.g. `primary`, `supporting`)
+
+### `venue_aliases`
+Every raw venue-name string ever seen, mapped to canonical venue.
+- `id`, `raw_text` (normalized string), `venue_id` (FK), `source_id`
+
+### `match_candidates`
+Every pairwise comparison the matching engine made above a minimum floor
+score, kept for audit + review UI + future ML training data.
+- `id`, `raw_event_id`, `candidate_event_id`, `total_score`,
+  `score_breakdown` (JSON — per-signal scores, see section 4),
+  `decision` (`auto_merged`, `pending_review`, `rejected`, `approved_by_human`)
+  `reviewed_by`, `reviewed_at`
+
+### `scrape_runs`
+Log of every scraper execution, for monitoring + the early-stop logic.
+- `id`, `source_id`, `started_at`, `finished_at`, `status`,
+  `events_found`, `events_new`, `events_already_known`,
+  `stopped_early` (bool), `error_log`
+
+---
+
+## 3. Registry DB schema (separate, minimal, write-only)
+
+Kept intentionally dumb — no raw data, no scores, no review state.
+
+- `events`: `id`, `title`, `description`, `date_start`, `date_end`,
+  `official_website`, `venue_id`, `source_system_event_id` (the working DB's
+  event.id, so we can idempotently upsert on re-export)
+- `venues`: `id`, `name`, `address`, `lat`, `lng`, `contact_info`,
+  `source_system_venue_id`
+
+Export job logic:
+1. Query working DB for `events`/`venues` where `exported_to_registry_at IS
+   NULL OR updated_at > exported_to_registry_at`
+2. Upsert into registry DB keyed on `source_system_event_id` /
+   `source_system_venue_id`
+3. On success, stamp `exported_to_registry_at = now()` in working DB
+4. This is the ONLY write path to registry DB. No other code touches it.
+   No read queries against it, ever, from this system.
+
+---
+
+## 4. Matching engine — multi-signal scoring
+
+Don't rely on one similarity score. Compute several signals, weight them,
+sum to a `total_score` out of 100. Store the breakdown (for review UI +
+tuning later).
+
+Candidate generation (don't compare every event to every event — narrow
+first):
+1. Only compare raw_events with `date_start` within +/- 1 day of each other
+2. AND (same canonical venue OR fuzzy venue name match above a floor)
+   OR both have the same `official_website` domain (strong signal, skip venue
+   requirement if this matches)
+
+Signals (suggested starting weights — make these configurable, not hardcoded):
+
+| Signal | How | Weight |
+|---|---|---|
+| Official website match | exact domain match | 35 |
+| Title similarity | rapidfuzz `token_set_ratio` on normalized title | 30 |
+| Venue match | exact canonical venue_id match = full points; fuzzy name match = partial | 20 |
+| Date exact match | same date_start = full; within 1 day = partial | 10 |
+| Contact info overlap | shared phone/email between raw payloads | 5 |
+
+Normalization before comparing text (do this once, store as derived field):
+lowercase, strip punctuation, collapse whitespace, remove common noise words
+("official", "presents", city names if they leak into titles).
+
+Decision thresholds (configurable constants, not magic numbers in code):
+- `total_score >= AUTO_MERGE_THRESHOLD` (start at 85) → auto-merge
+- `REVIEW_THRESHOLD <= total_score < AUTO_MERGE_THRESHOLD` (start at 55) →
+  goes to `match_candidates` with `pending_review`, surfaced in Streamlit UI
+- `total_score < REVIEW_THRESHOLD` → treated as a new distinct event, no
+  candidate row created (avoid flooding review queue with obvious non-matches)
+
+These thresholds should live in a config file/table, not code, since you'll
+tune them after seeing real data.
+
+---
+
+## 5. Early-stop scraping logic (efficiency)
+
+Per source, per run:
+1. Scrape listing page in its natural order (usually newest-first)
+2. For each listing item, check if `(source_id, source_event_id or
+   source_url)` already exists in `raw_events`
+3. Maintain a rolling counter of consecutive "already known" hits
+4. If counter reaches `sources.consecutive_seen_threshold` (default 8), stop
+   paginating this source for this run
+5. Log `stopped_early = true` and how many pages/items were skipped, in
+   `scrape_runs`
+6. Reset counter to 0 whenever a genuinely new event is found (protects
+   against sites that reshuffle/feature older events out of order)
+7. Always still visit `detail` and `venue_page` phases for any event whose
+   detail data looks incomplete/stale, even if the listing-level id was
+   already known (so partial re-scrapes are possible without re-doing
+   everything)
+
+---
+
+## 6. Scraper module structure (compatible with Phase 2)
+
+```
+scrapers/
+  base.py              # abstract base class: scrape_listing(), scrape_detail(),
+                        # scrape_venue() — every source scraper implements this
+  source_a.py
+  source_b.py
+  ...
+  registry.py          # maps source_id -> scraper class, so runner doesn't
+                        # need if/else chains
+```
+
+`base.py` defines the contract. Phase 2's per-event-website enrichers will
+implement a DIFFERENT base class (`EventEnricherBase`) that takes a canonical
+`event.official_website` as input rather than a source listing — keep these
+two scraper "families" architecturally separate now so Phase 2 slots in
+without touching Phase 1 scrapers at all.
+
+Each scraper's `scrape_detail()` and `scrape_venue()` methods return raw dicts
+that get written straight into `raw_payload`; the normalization step (pulling
+out `parsed_title` etc.) happens in a shared post-processing function, not
+inside each scraper — keeps scrapers dumb and the normalization logic in one
+tunable place.
+
+---
+
+## 7. Testing & verification
+
+- `pytest` suite per scraper: run against saved HTML fixtures (download once,
+  commit fixture, don't hit live site on every test run)
+- Screenshot verification: use Playwright (not just requests/bs4) for
+  scraping so pages render fully; on scraper test runs, save a screenshot of
+  the page alongside parsed output, so a human can eyeball "did we parse the
+  right thing" without re-visiting the live site
+- Golden-file tests: for each source, keep a small set of known
+  listing/detail pages with expected parsed output committed to the repo;
+  test fails if parsing drifts
+- Matching engine tests: fixed pairs of raw events with known
+  should-match/should-not-match labels, assert scores land in expected bucket
+
+---
+
+## 8. Streamlit review UI — required actions
+
+Pages/views:
+
+1. **Dashboard**: scrape run history, per-source health (last run, new events
+   found, errors), count of pending reviews
+2. **Review queue**: list of `match_candidates` with `pending_review` status,
+   sorted by score descending. Each row shows both raw events side-by-side
+   (title, date, venue, source, screenshot thumbnail if available) with the
+   score breakdown. Actions:
+   - **Merge** (confirm they're the same event → creates/updates canonical
+     event, links both raw_events via `event_sources`)
+   - **Reject** (confirm they're different → both become separate canonical
+     events, score marked `rejected`, stored for future tuning)
+   - **Edit before merge** (pick which field wins per-field, not just
+     all-or-nothing from one source)
+3. **Events browser**: search/filter canonical events, view full detail +
+   provenance (which raw sources fed it), manual actions:
+   - **Delete** (soft-delete — never hard-delete canonical events; needed to
+     avoid resurrection on next scrape and to keep registry export consistent)
+   - **Merge two events manually** (in case matching engine missed a pair
+     already both promoted to canonical)
+   - **Split** (undo an incorrect auto-merge)
+   - **Re-scrape** (manually trigger a re-scrape of this event's source page)
+   - **Edit fields directly**
+4. **Venues browser**: same idea — search, view linked events, merge/split
+   aliases, edit canonical venue info
+5. **Export status**: view/trigger registry export job, see last export time,
+   see queued (unexported) records
+
+---
+
+## 9. Migration strategy (for future phases)
+
+- Use Alembic from the start, even for the initial schema
+- `raw_payload` JSON columns absorb most Phase 2 schema growth without
+  migrations (new scraped fields just appear in the JSON; only promote to a
+  real column + migration if it needs to be queried/indexed on)
+- Adding `EventEnricherBase` and its output tables (Phase 2) should be
+  strictly additive — new tables (`event_exhibitors`, etc.) keyed by
+  `event.id`, no changes to existing tables required
+- Registry DB schema should also stay additive-only for the same reason
+
+---
+
+## 10. Build order (suggested for the agent)
+
+1. SQLAlchemy models + Alembic init, working DB, migrations run clean
+2. Registry DB models (separate engine/session) + one-way export job (test
+   with dummy data first, no scrapers needed yet)
+3. `scrapers/base.py` + one real source scraper end-to-end (listing → detail
+   → venue), writing into `raw_events`/`raw_venues`
+4. Early-stop logic + `scrape_runs` logging
+5. Matching engine (candidate generation + scoring), unit tests with fixed
+   fixture pairs first, before running on real scraped data
+6. Wire matching engine to run after each scrape, populate `match_candidates`,
+   auto-merge path writes to `events`/`venues`
+7. Streamlit UI: review queue first (core loop), then events/venues browsers,
+   then dashboard/export status
+8. Add second and third source scrapers once the pipeline is proven on one
+9. Playwright-based scraper tests + fixtures + screenshot verification
+10. Tune thresholds against real review-queue data
+
+---
+
+## 11. Open config values (put in a config file, not hardcoded)
+
+- `AUTO_MERGE_THRESHOLD`, `REVIEW_THRESHOLD`
+- Per-signal weights (table above)
+- `consecutive_seen_threshold` per source (can override default per source)
+- Working DB connection string, Registry DB connection string (separate env
+  vars, never share a connection)
