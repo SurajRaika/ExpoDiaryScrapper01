@@ -13,15 +13,21 @@ from database.export import run_export_job
 from scrapers.runner import run_scraper_for_source, seed_sources_if_empty
 from detector.matching_engine import promote_to_new_canonical_event, find_or_create_canonical_venue, normalize_text
 
-st.set_page_config(page_title="Event Scraper System Control Room", layout="wide")
-st.title("🛡️ Event Scraper System — Control Room")
+st.set_page_config(page_title="Event Control Room", layout="wide")
+st.title("🛡️ Event Scraper — Control Room")
 
 # Initialize database tables
 create_tables()
 
-# Sidebar Navigation
+# Sidebar Navigation with simplified user-friendly names
 st.sidebar.header("Navigation")
-page = st.sidebar.radio("Go to:", ["Dashboard", "Review Queue", "Events Browser", "Venues Browser", "Export Status"])
+page = st.sidebar.radio("Go to:", [
+    "Dashboard",
+    "Matches to Review",
+    "Clean Events Browser",
+    "Clean Venues Browser",
+    "Publish to Registry DB"
+])
 
 # Page 1: Dashboard
 if page == "Dashboard":
@@ -37,55 +43,55 @@ if page == "Dashboard":
     pending_reviews = session.query(MatchCandidate).filter_by(decision="pending_review").count()
 
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Total Raw Scrapes", total_raw)
-    col2.metric("Canonical Events", total_clean)
-    col3.metric("Canonical Venues", total_venues)
-    col4.metric("Pending Match Reviews", pending_reviews, delta_color="inverse")
+    col1.metric("Raw Scraped Records", total_raw)
+    col2.metric("Clean Events", total_clean)
+    col3.metric("Clean Venues", total_venues)
+    col4.metric("Matches to Review", pending_reviews, delta_color="inverse")
 
     st.write("---")
 
     # Run Scrapers Section
-    st.subheader("🚀 Scraper Orchestration")
-    st.write("Manually trigger a run for any of the registered web sources:")
+    st.subheader("🚀 Data Fetching (Scrapers)")
+    st.write("Manually start fetching new events from source websites:")
 
     sources = session.query(Source).all()
     source_cols = st.columns(len(sources) or 1)
     for idx, src in enumerate(sources):
         with source_cols[idx]:
-            st.info(f"**{src.name}**\n\nBase URL: {src.base_url}")
-            if st.button(f"Run {src.name} Scraper", key=f"run_src_{src.id}"):
-                with st.spinner(f"Running scraper for {src.name}..."):
+            st.info(f"**{src.name}**\n\nURL: {src.base_url}")
+            if st.button(f"Fetch from {src.name}", key=f"run_src_{src.id}"):
+                with st.spinner(f"Fetching from {src.name}..."):
                     run_id = run_scraper_for_source(src.id)
-                    st.success(f"Scraper Run {run_id} finished!")
+                    st.success(f"Successfully fetched! Run ID: {run_id}")
                     st.rerun()
 
     # Trigger all
-    if st.button("Run All Scrapers", use_container_width=True):
+    if st.button("Fetch from All Sources Now", use_container_width=True):
         with st.spinner("Scraping all sources..."):
             for src in sources:
                 run_scraper_for_source(src.id)
-            st.success("All scrapers finished!")
+            st.success("Finished fetching from all sources!")
             st.rerun()
 
     st.write("---")
 
     # Scrape Run History
-    st.subheader("🕒 Scrape Run History")
+    st.subheader("🕒 Execution History Log")
     runs = session.query(ScrapeRun, Source.name).join(Source, ScrapeRun.source_id == Source.id).order_by(ScrapeRun.id.desc()).limit(10).all()
     if runs:
         history_data = []
         for run, src_name in runs:
             history_data.append({
                 "Run ID": run.id,
-                "Source": src_name,
+                "Source Website": src_name,
                 "Started At": run.started_at.strftime("%Y-%m-%d %H:%M:%S") if run.started_at else "",
                 "Finished At": run.finished_at.strftime("%Y-%m-%d %H:%M:%S") if run.finished_at else "",
                 "Status": run.status,
-                "Found": run.events_found,
-                "New": run.events_new,
+                "Events Found": run.events_found,
+                "New Events": run.events_new,
                 "Already Known": run.events_already_known,
                 "Stopped Early": "Yes" if run.stopped_early else "No",
-                "Error Log": run.error_log or "None"
+                "Errors": run.error_log or "None"
             })
         st.table(history_data)
     else:
@@ -93,22 +99,22 @@ if page == "Dashboard":
 
     session.close()
 
-# Page 2: Review Queue
-elif page == "Review Queue":
-    st.header("🔍 Match Review Queue")
+# Page 2: Matches to Review
+elif page == "Matches to Review":
+    st.header("🔍 Unresolved Matches Queue")
     session = get_working_session()
 
     candidates = session.query(MatchCandidate).filter_by(decision="pending_review").order_by(MatchCandidate.total_score.desc()).all()
 
     if not candidates:
-        st.success("🎉 Excellent! The match review queue is completely empty.")
+        st.success("🎉 Excellent! All scraped events are clean and resolved.")
         st.balloons()
     else:
-        st.warning(f"There are {len(candidates)} candidates waiting for your review. Higher scores indicate stronger similarity.")
+        st.warning(f"There are {len(candidates)} matches waiting for your verification.")
 
         # Select candidate
-        cand_options = {f"Candidate #{c.id} (Score: {c.total_score:.2f}%)": c.id for c in candidates}
-        selected_cand_label = st.selectbox("Select match candidate to review:", list(cand_options.keys()))
+        cand_options = {f"Review Group #{c.id} (Match Confidence: {c.total_score:.2f}%)": c.id for c in candidates}
+        selected_cand_label = st.selectbox("Select candidate pair to review:", list(cand_options.keys()))
         selected_id = cand_options[selected_cand_label]
 
         cand = session.query(MatchCandidate).filter_by(id=selected_id).first()
@@ -116,7 +122,7 @@ elif page == "Review Queue":
         canonical_event = session.query(Event).filter_by(id=cand.candidate_event_id).first()
 
         # Score breakdown
-        st.subheader("📊 Match Score Breakdown")
+        st.subheader("📊 Match Similarity Breakdown")
         breakdown_cols = st.columns(len(cand.score_breakdown))
         for idx, (signal, score) in enumerate(cand.score_breakdown.items()):
             breakdown_cols[idx].metric(signal.replace("_", " ").title(), f"{score:.1f} pts")
@@ -127,17 +133,17 @@ elif page == "Review Queue":
         col_raw, col_canonical = st.columns(2)
 
         with col_raw:
-            st.markdown("### 📥 Scraped (Raw) Event")
+            st.markdown("### 📥 Incoming Scraped Event")
             st.write(f"**Title:** {raw_event.parsed_title}")
             st.write(f"**Date:** {raw_event.parsed_date_start.strftime('%Y-%m-%d') if raw_event.parsed_date_start else 'N/A'}")
             st.write(f"**Venue:** {raw_event.parsed_venue_name}")
-            st.write(f"**Official Website:** {raw_event.parsed_official_website}")
-            st.write(f"**Source URL:** [Link]({raw_event.source_url})")
-            with st.expander("Show Raw Payload JSON"):
+            st.write(f"**Website:** {raw_event.parsed_official_website}")
+            st.write(f"**Source Link:** [Link]({raw_event.source_url})")
+            with st.expander("Show Scraped Raw Details"):
                 st.json(raw_event.raw_payload)
 
         with col_canonical:
-            st.markdown("### 🏆 Clean (Canonical) Event")
+            st.markdown("### 🏆 Existing Clean Event")
             st.write(f"**Title:** {canonical_event.title}")
             st.write(f"**Date:** {canonical_event.date_start.strftime('%Y-%m-%d') if canonical_event.date_start else 'N/A'}")
 
@@ -148,7 +154,7 @@ elif page == "Review Queue":
                 if v_obj:
                     v_name = v_obj.name
             st.write(f"**Venue:** {v_name}")
-            st.write(f"**Official Website:** {canonical_event.official_website}")
+            st.write(f"**Website:** {canonical_event.official_website}")
             st.write(f"**Description:** {canonical_event.description}")
 
         st.write("---")
@@ -186,8 +192,8 @@ elif page == "Review Queue":
                 st.rerun()
 
         with act_col3:
-            with st.popover("📝 Edit Winner Fields before Merge", use_container_width=True):
-                st.markdown("### Select which value to keep for each field:")
+            with st.popover("📝 Choose Custom Fields to Keep", use_container_width=True):
+                st.markdown("### Choose values to keep for each field:")
                 winner_title = st.radio("Winner Title:", [canonical_event.title, raw_event.parsed_title])
                 winner_website = st.radio("Winner Website:", [canonical_event.official_website, raw_event.parsed_official_website])
                 winner_desc = st.text_area("Winner Description:", canonical_event.description or raw_event.raw_payload.get("description", ""))
@@ -214,12 +220,12 @@ elif page == "Review Queue":
 
     session.close()
 
-# Page 3: Events Browser
-elif page == "Events Browser":
-    st.header("📅 Canonical Events Browser")
+# Page 3: Clean Events Browser
+elif page == "Clean Events Browser":
+    st.header("📅 Clean Events Browser")
     session = get_working_session()
 
-    search_q = st.text_input("🔍 Search canonical events by title:")
+    search_q = st.text_input("🔍 Search events by title:")
     query = session.query(Event).filter(Event.is_deleted == False)
     if search_q:
         query = query.filter(Event.title.ilike(f"%{search_q}%"))
@@ -227,11 +233,11 @@ elif page == "Events Browser":
     events = query.all()
 
     if not events:
-        st.write("No canonical events found.")
+        st.write("No clean events found.")
     else:
         # Create option dict
         event_options = {f"{e.title} ({e.date_start.strftime('%Y-%m-%d')})": e.id for e in events}
-        selected_event_label = st.selectbox("Select clean event to inspect or manage:", list(event_options.keys()))
+        selected_event_label = st.selectbox("Select event to manage:", list(event_options.keys()))
         selected_event_id = event_options[selected_event_label]
 
         evt = session.query(Event).filter_by(id=selected_event_id).first()
@@ -240,11 +246,11 @@ elif page == "Events Browser":
 
         with col_details:
             st.subheader("📋 Event Details")
-            st.write(f"**Canonical ID:** {evt.id}")
+            st.write(f"**ID:** {evt.id}")
             st.write(f"**Title:** {evt.title}")
             st.write(f"**Date Start:** {evt.date_start.strftime('%Y-%m-%d')}")
             st.write(f"**Date End:** {evt.date_end.strftime('%Y-%m-%d')}")
-            st.write(f"**Official Website:** {evt.official_website}")
+            st.write(f"**Website:** {evt.official_website}")
             st.write(f"**Description:** {evt.description}")
 
             # Resolve venue
@@ -253,24 +259,24 @@ elif page == "Events Browser":
                 v_obj = session.query(Venue).filter_by(id=evt.canonical_venue_id).first()
                 if v_obj:
                     v_name = v_obj.name
-            st.write(f"**Canonical Venue:** {v_name}")
+            st.write(f"**Venue:** {v_name}")
 
             st.write("---")
 
             # Provenance
-            st.markdown("#### 🔗 Scraped Source Provenance")
+            st.markdown("#### 🔗 Scraped Sources (History)")
             sources_fed = session.query(RawEvent).join(EventSource, RawEvent.id == EventSource.raw_event_id).filter(EventSource.event_id == evt.id).all()
             for r in sources_fed:
                 st.write(f"- `{r.match_status}`: [{r.parsed_title}]({r.source_url}) first seen on {r.first_seen_at.strftime('%Y-%m-%d')}")
 
         with col_actions:
-            st.subheader("🛠️ Manage Canonical Event")
+            st.subheader("🛠️ Event Controls")
 
             # Direct edit
-            with st.popover("✏️ Edit Fields Directly", use_container_width=True):
+            with st.popover("✏[] Directly Edit Fields", use_container_width=True):
                 new_title = st.text_input("Title:", evt.title)
                 new_desc = st.text_area("Description:", evt.description)
-                new_website = st.text_input("Official Website:", evt.official_website or "")
+                new_website = st.text_input("Website:", evt.official_website or "")
 
                 if st.button("Save Direct Edits"):
                     evt.title = new_title
@@ -278,26 +284,26 @@ elif page == "Events Browser":
                     evt.official_website = new_website if new_website else None
                     evt.updated_at = datetime.utcnow()
                     session.commit()
-                    st.success("Saved direct edits!")
+                    st.success("Direct edits saved successfully!")
                     st.rerun()
 
             # Soft Delete
-            if st.button("🗑️ Soft Delete Event", use_container_width=True, type="primary"):
+            if st.button("🗑️ Delete Event", use_container_width=True, type="primary"):
                 evt.is_deleted = True
                 evt.updated_at = datetime.utcnow()
                 session.commit()
-                st.success("Soft deleted the canonical event successfully.")
+                st.success("Event soft-deleted successfully.")
                 st.rerun()
 
             # Manual Merge
             other_events = session.query(Event).filter(Event.id != evt.id, Event.is_deleted == False).all()
             if other_events:
-                with st.popover("🤝 Merge Manually with another Event", use_container_width=True):
+                with st.popover("🤝 Combine with Another Event", use_container_width=True):
                     other_options = {f"{e.title} (ID: {e.id})": e.id for e in other_events}
-                    target_id = st.selectbox("Select event to merge INTO this one:", list(other_options.keys()))
+                    target_id = st.selectbox("Select event to merge into this one:", list(other_options.keys()))
                     target_evt_id = other_options[target_id]
 
-                    if st.button("Confirm Manual Merge"):
+                    if st.button("Execute Merge"):
                         target_evt = session.query(Event).filter_by(id=target_evt_id).first()
 
                         # Point all raw events pointing to target to this event instead
@@ -314,24 +320,24 @@ elif page == "Events Browser":
                         target_evt.is_deleted = True
                         evt.updated_at = datetime.utcnow()
                         session.commit()
-                        st.success("Successfully completed manual merge!")
+                        st.success("Manual merge successful!")
                         st.rerun()
 
             # Split primary/secondary
             sources_to_split = session.query(EventSource).filter_by(event_id=evt.id).all()
             if len(sources_to_split) > 1:
-                with st.popover("💔 Split (Undo Auto-Merge)", use_container_width=True):
-                    st.write("Select a raw source to split off into its own distinct event:")
+                with st.popover("💔 Split (Undo Incorrect Merge)", use_container_width=True):
+                    st.write("Select a raw source to split off into its own event:")
                     split_options = {}
                     for s in sources_to_split:
                         r_evt = session.query(RawEvent).filter_by(id=s.raw_event_id).first()
                         if r_evt:
                             split_options[f"{r_evt.parsed_title} ({r_evt.source_url})"] = s.id
 
-                    selected_split_s_id = st.selectbox("Raw source to split off:", list(split_options.keys()))
+                    selected_split_s_id = st.selectbox("Select source to split off:", list(split_options.keys()))
                     split_event_source_id = split_options[selected_split_s_id]
 
-                    if st.button("Execute Split"):
+                    if st.button("Execute Split Now"):
                         # Remove the EventSource link
                         es_to_remove = session.query(EventSource).filter_by(id=split_event_source_id).first()
                         raw_evt_id_to_promote = es_to_remove.raw_event_id
@@ -349,12 +355,12 @@ elif page == "Events Browser":
 
     session.close()
 
-# Page 4: Venues Browser
-elif page == "Venues Browser":
-    st.header("📍 Canonical Venues Browser")
+# Page 4: Clean Venues Browser
+elif page == "Clean Venues Browser":
+    st.header("📍 Clean Venues Browser")
     session = get_working_session()
 
-    search_q = st.text_input("🔍 Search canonical venues:")
+    search_q = st.text_input("🔍 Search venues by name:")
     query = session.query(Venue).filter(Venue.is_deleted == False)
     if search_q:
         query = query.filter(Venue.name.ilike(f"%{search_q}%"))
@@ -362,10 +368,10 @@ elif page == "Venues Browser":
     venues = query.all()
 
     if not venues:
-        st.write("No canonical venues found.")
+        st.write("No clean venues found.")
     else:
         venue_options = {f"{v.name} ({v.address or 'No Address'})": v.id for v in venues}
-        selected_venue_label = st.selectbox("Select canonical venue to manage:", list(venue_options.keys()))
+        selected_venue_label = st.selectbox("Select venue to manage:", list(venue_options.keys()))
         selected_venue_id = venue_options[selected_venue_label]
 
         v = session.query(Venue).filter_by(id=selected_venue_id).first()
@@ -374,7 +380,7 @@ elif page == "Venues Browser":
 
         with col_v_details:
             st.subheader("📋 Venue Details")
-            st.write(f"**Canonical Venue ID:** {v.id}")
+            st.write(f"**Venue ID:** {v.id}")
             st.write(f"**Name:** {v.name}")
             st.write(f"**Address:** {v.address}")
             st.write(f"**Coordinates:** Latitude {v.lat}, Longitude {v.lng}")
@@ -403,7 +409,7 @@ elif page == "Venues Browser":
                 st.write("No aliases mapped to this venue.")
 
         with col_v_actions:
-            st.subheader("🛠️ Manage Canonical Venue")
+            st.subheader("🛠️ Venue Controls")
 
             # Edit Venue Info
             with st.popover("✏️ Edit Venue Info", use_container_width=True):
@@ -421,13 +427,13 @@ elif page == "Venues Browser":
                     v.contact_info = new_v_contact if new_v_contact else None
                     v.updated_at = datetime.utcnow()
                     session.commit()
-                    st.success("Successfully updated venue!")
+                    st.success("Venue info updated successfully!")
                     st.rerun()
 
             # Add Alias
-            with st.popover("🏷️ Add Manual Alias", use_container_width=True):
+            with st.popover("🏷️ Add Manual Alias String", use_container_width=True):
                 alias_text = st.text_input("Alias String (e.g. 'Trade Center Chennai'):")
-                if st.button("Create Alias"):
+                if st.button("Create Alias String"):
                     if alias_text:
                         norm_alias = normalize_text(alias_text)
                         # Check duplication
@@ -444,12 +450,12 @@ elif page == "Venues Browser":
             # Merge venues
             other_venues = session.query(Venue).filter(Venue.id != v.id, Venue.is_deleted == False).all()
             if other_venues:
-                with st.popover("🤝 Merge Venues", use_container_width=True):
+                with st.popover("🤝 Combine Venues", use_container_width=True):
                     ov_options = {f"{ov.name} (ID: {ov.id})": ov.id for ov in other_venues}
-                    ov_selected_id = st.selectbox("Select venue to merge INTO this one:", list(ov_options.keys()))
+                    ov_selected_id = st.selectbox("Select venue to merge into this one:", list(ov_options.keys()))
                     ov_id = ov_options[ov_selected_id]
 
-                    if st.button("Execute Venue Merge"):
+                    if st.button("Execute Venue Combine"):
                         target_v = session.query(Venue).filter_by(id=ov_id).first()
 
                         # Point events hosted at target to this venue
@@ -466,14 +472,14 @@ elif page == "Venues Browser":
                         target_v.is_deleted = True
                         v.updated_at = datetime.utcnow()
                         session.commit()
-                        st.success("Venues merged successfully!")
+                        st.success("Venues combined successfully!")
                         st.rerun()
 
     session.close()
 
-# Page 5: Export Status
-elif page == "Export Status":
-    st.header("📤 One-Way Registry Export Job")
+# Page 5: Publish to Registry DB
+elif page == "Publish to Registry DB":
+    st.header("📤 Publish to Registry DB")
 
     session = get_working_session()
 
@@ -507,15 +513,15 @@ elif page == "Export Status":
     st.write("---")
 
     # Trigger export
-    if st.button("🚀 Trigger One-Way Export Job to Registry DB", use_container_width=True):
-        with st.spinner("Executing export job..."):
+    if st.button("🚀 Publish Clean Records Now", use_container_width=True):
+        with st.spinner("Publishing clean records..."):
             v_cnt, e_cnt = run_export_job()
-            st.success(f"Successfully exported {v_cnt} venues and {e_cnt} events to the Registry DB!")
+            st.success(f"Successfully published {v_cnt} venues and {e_cnt} events to the Registry DB!")
             st.rerun()
 
     # View Registry DB logs
     st.write("---")
-    st.subheader("📚 Registry DB Public Store Status")
+    st.subheader("📚 View Public Registry Status")
     try:
         reg_session = get_registry_session()
         reg_events = reg_session.query(RegistryEvent).all()
