@@ -23,6 +23,7 @@ create_tables()
 st.sidebar.header("Navigation")
 page = st.sidebar.radio("Go to:", [
     "Dashboard",
+    "Raw Scraped Events Browser",
     "Matches to Review",
     "Clean Events Browser",
     "Clean Venues Browser",
@@ -96,6 +97,141 @@ if page == "Dashboard":
         st.table(history_data)
     else:
         st.write("No run history available.")
+
+    session.close()
+
+# Page 2: Raw Scraped Events Browser
+elif page == "Raw Scraped Events Browser":
+    st.header("📥 Raw Scraped Events Browser")
+    session = get_working_session()
+
+    # Retrieve lists for filtering
+    sources = session.query(Source).all()
+    source_map = {src.id: src.name for src in sources}
+    source_options = ["All Sources"] + [src.name for src in sources]
+
+    status_options = ["All Statuses", "pending", "auto_merged", "needs_review", "manually_merged", "manually_rejected"]
+
+    scrape_runs = session.query(ScrapeRun).order_by(ScrapeRun.id.desc()).all()
+    run_options = ["All Runs"] + [
+        f"Run #{r.id} - {source_map.get(r.source_id, f'Source ID {r.source_id}')} ({r.started_at.strftime('%Y-%m-%d %H:%M:%S') if r.started_at else 'N/A'})"
+        for r in scrape_runs
+    ]
+    run_id_map = {}
+    for r in scrape_runs:
+        label = f"Run #{r.id} - {source_map.get(r.source_id, f'Source ID {r.source_id}')} ({r.started_at.strftime('%Y-%m-%d %H:%M:%S') if r.started_at else 'N/A'})"
+        run_id_map[label] = r.id
+
+    # Sidebar / Top level filters
+    with st.expander("🔍 Filter Raw Events", expanded=True):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            selected_source_name = st.selectbox("Source Website:", source_options)
+            selected_status = st.selectbox("Match Status:", status_options)
+        with col2:
+            selected_run_label = st.selectbox("Scrape Run:", run_options)
+            search_q = st.text_input("Search in Parsed Title:")
+        with col3:
+            date_range = st.date_input("Scrape Date Range (First Seen):", value=())
+
+    # Build the query
+    query = session.query(RawEvent)
+
+    # Apply Source filter
+    if selected_source_name != "All Sources":
+        src_id = next((s.id for s in sources if s.name == selected_source_name), None)
+        if src_id is not None:
+            query = query.filter(RawEvent.source_id == src_id)
+
+    # Apply Status filter
+    if selected_status != "All Statuses":
+        query = query.filter(RawEvent.match_status == selected_status)
+
+    # Apply Run filter
+    if selected_run_label != "All Runs":
+        run_id = run_id_map.get(selected_run_label)
+        if run_id is not None:
+            query = query.filter(RawEvent.scrape_run_id == run_id)
+
+    # Apply Title Search filter
+    if search_q:
+        query = query.filter(RawEvent.parsed_title.ilike(f"%{search_q}%"))
+
+    # Apply Date range filter
+    if len(date_range) == 2:
+        import datetime as dt
+        start_dt = dt.datetime.combine(date_range[0], dt.time.min)
+        end_dt = dt.datetime.combine(date_range[1], dt.time.max)
+        query = query.filter(RawEvent.first_seen_at >= start_dt, RawEvent.first_seen_at <= end_dt)
+    elif len(date_range) == 1:
+        import datetime as dt
+        start_dt = dt.datetime.combine(date_range[0], dt.time.min)
+        end_dt = dt.datetime.combine(date_range[0], dt.time.max)
+        query = query.filter(RawEvent.first_seen_at >= start_dt, RawEvent.first_seen_at <= end_dt)
+
+    # Execute query
+    raw_events = query.order_by(RawEvent.id.desc()).all()
+
+    st.subheader(f"📊 Events List ({len(raw_events)} results)")
+
+    if not raw_events:
+        st.info("No raw events found matching the active filters.")
+    else:
+        # Table view
+        table_data = []
+        for re in raw_events:
+            table_data.append({
+                "ID": re.id,
+                "Source": source_map.get(re.source_id, f"ID {re.source_id}"),
+                "Parsed Title": re.parsed_title or "N/A",
+                "Start Date": re.parsed_date_start.strftime("%Y-%m-%d") if re.parsed_date_start else "N/A",
+                "End Date": re.parsed_date_end.strftime("%Y-%m-%d") if re.parsed_date_end else "N/A",
+                "Parsed Venue": re.parsed_venue_name or "N/A",
+                "Match Status": re.match_status,
+                "Matched Event ID": str(re.matched_event_id) if re.matched_event_id else "N/A",
+                "First Seen": re.first_seen_at.strftime("%Y-%m-%d %H:%M:%S") if re.first_seen_at else "N/A"
+            })
+        st.dataframe(table_data, use_container_width=True)
+
+        st.write("---")
+
+        # Individual view
+        st.subheader("🔍 Individual Raw Event Detail View")
+        selected_re_id = st.selectbox(
+            "Select a Raw Event to inspect in detail:",
+            options=[re.id for re in raw_events],
+            format_func=lambda rid: f"ID {rid} | {next((e.parsed_title for e in raw_events if e.id == rid), '')[:80]}"
+        )
+
+        re_obj = session.query(RawEvent).filter_by(id=selected_re_id).first()
+        if re_obj:
+            col_det1, col_det2 = st.columns(2)
+            with col_det1:
+                st.markdown("#### 📋 Parsed Field Information")
+                st.write(f"**Parsed Title:** {re_obj.parsed_title or 'N/A'}")
+                st.write(f"**Date Start:** {re_obj.parsed_date_start.strftime('%Y-%m-%d') if re_obj.parsed_date_start else 'N/A'}")
+                st.write(f"**Date End:** {re_obj.parsed_date_end.strftime('%Y-%m-%d') if re_obj.parsed_date_end else 'N/A'}")
+                st.write(f"**Parsed Venue Name:** {re_obj.parsed_venue_name or 'N/A'}")
+                st.write(f"**Parsed Venue Address:** {re_obj.parsed_venue_address or 'N/A'}")
+                st.write(f"**Parsed Official Website:** {re_obj.parsed_official_website or 'N/A'}")
+                st.write(f"**Parsed Contact:** {re_obj.parsed_contact or 'N/A'}")
+                st.write(f"**Source URL:** [Link]({re_obj.source_url})")
+
+            with col_det2:
+                st.markdown("#### ⚙️ Matching & Scraping Metadata")
+                st.write(f"**Raw Event ID:** {re_obj.id}")
+                st.write(f"**Source Website ID:** {re_obj.source_id} ({source_map.get(re_obj.source_id, 'N/A')})")
+                st.write(f"**Source Event ID:** {re_obj.source_event_id or 'N/A'}")
+                st.write(f"**Scraper Phase:** {re_obj.phase}")
+                st.write(f"**Scrape Run ID:** {re_obj.scrape_run_id or 'N/A'}")
+                st.write(f"**Match Status:** `{re_obj.match_status}`")
+                st.write(f"**Matched Event ID:** {re_obj.matched_event_id or 'N/A'}")
+                st.write(f"**First Seen At:** {re_obj.first_seen_at.strftime('%Y-%m-%d %H:%M:%S') if re_obj.first_seen_at else 'N/A'}")
+                st.write(f"**Last Seen At:** {re_obj.last_seen_at.strftime('%Y-%m-%d %H:%M:%S') if re_obj.last_seen_at else 'N/A'}")
+
+            st.write("---")
+            st.markdown("#### 📦 Raw Payload JSON")
+            st.json(re_obj.raw_payload)
 
     session.close()
 
