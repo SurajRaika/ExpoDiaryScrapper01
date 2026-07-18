@@ -281,6 +281,16 @@ def match_and_resolve_raw_event(raw_event_id: int):
                 highest_cand.description = raw_event.raw_payload.get("description")
             if not highest_cand.official_website and raw_event.parsed_official_website:
                 highest_cand.official_website = raw_event.parsed_official_website
+            if not highest_cand.audience and raw_event.parsed_audience:
+                highest_cand.audience = raw_event.parsed_audience
+            if not highest_cand.cycle and raw_event.parsed_cycle:
+                highest_cand.cycle = raw_event.parsed_cycle
+            if not highest_cand.related_industries and raw_event.parsed_related_industries:
+                highest_cand.related_industries = raw_event.parsed_related_industries
+            if not highest_cand.organizers and raw_event.parsed_organizers:
+                highest_cand.organizers = raw_event.parsed_organizers
+            if not highest_cand.logo_url and raw_event.parsed_logo_url:
+                highest_cand.logo_url = raw_event.parsed_logo_url
             highest_cand.updated_at = datetime.utcnow()
             session.commit()
 
@@ -330,6 +340,11 @@ def promote_to_new_canonical_event(session, raw_event: RawEvent):
         date_end=raw_event.parsed_date_end or raw_event.parsed_date_start,
         official_website=raw_event.parsed_official_website,
         canonical_venue_id=venue_id,
+        audience=raw_event.parsed_audience,
+        cycle=raw_event.parsed_cycle,
+        related_industries=raw_event.parsed_related_industries,
+        organizers=raw_event.parsed_organizers,
+        logo_url=raw_event.parsed_logo_url,
         created_at=datetime.utcnow(),
         updated_at=datetime.utcnow()
     )

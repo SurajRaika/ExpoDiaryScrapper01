@@ -37,6 +37,11 @@ class RawEvent(WorkingBase):
     parsed_venue_address = Column(String, nullable=True)
     parsed_official_website = Column(String, nullable=True)
     parsed_contact = Column(String, nullable=True)
+    parsed_audience = Column(String, nullable=True)
+    parsed_cycle = Column(String, nullable=True)
+    parsed_related_industries = Column(String, nullable=True)
+    parsed_organizers = Column(String, nullable=True)
+    parsed_logo_url = Column(String, nullable=True)
 
     first_seen_at = Column(DateTime, default=datetime.utcnow)
     last_seen_at = Column(DateTime, default=datetime.utcnow)
@@ -72,6 +77,11 @@ class Event(WorkingBase):
     date_end = Column(DateTime, nullable=False)
     official_website = Column(String, nullable=True)
     canonical_venue_id = Column(Integer, ForeignKey('venues.id'), nullable=True)
+    audience = Column(String, nullable=True)
+    cycle = Column(String, nullable=True)
+    related_industries = Column(String, nullable=True)
+    organizers = Column(String, nullable=True)
+    logo_url = Column(String, nullable=True)
 
     is_deleted = Column(Boolean, default=False) # Soft-delete support
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -149,6 +159,11 @@ class RegistryEvent(RegistryBase):
     official_website = Column(String, nullable=True)
     venue_id = Column(Integer, nullable=True) # refers to registry venue id
     source_system_event_id = Column(Integer, nullable=False, unique=True)
+    audience = Column(String, nullable=True)
+    cycle = Column(String, nullable=True)
+    related_industries = Column(String, nullable=True)
+    organizers = Column(String, nullable=True)
+    logo_url = Column(String, nullable=True)
 
 class RegistryVenue(RegistryBase):
     __tablename__ = 'venues'

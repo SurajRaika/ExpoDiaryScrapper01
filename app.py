@@ -134,16 +134,41 @@ elif page == "Matches to Review":
 
         with col_raw:
             st.markdown("### 📥 Incoming Scraped Event")
+            if raw_event.parsed_logo_url:
+                st.image(raw_event.parsed_logo_url, width=150)
             st.write(f"**Title:** {raw_event.parsed_title}")
             st.write(f"**Date:** {raw_event.parsed_date_start.strftime('%Y-%m-%d') if raw_event.parsed_date_start else 'N/A'}")
             st.write(f"**Venue:** {raw_event.parsed_venue_name}")
             st.write(f"**Website:** {raw_event.parsed_official_website}")
+            st.write(f"**Audience:** {raw_event.parsed_audience or 'N/A'}")
+            st.write(f"**Cycle:** {raw_event.parsed_cycle or 'N/A'}")
+            st.write(f"**Industries:** {raw_event.parsed_related_industries or 'N/A'}")
             st.write(f"**Source Link:** [Link]({raw_event.source_url})")
+
+            if raw_event.parsed_organizers:
+                import json
+                try:
+                    orgs = json.loads(raw_event.parsed_organizers)
+                    if orgs:
+                        with st.expander("Organizers List"):
+                            for o in orgs:
+                                st.markdown(f"**Name:** {o.get('name')}")
+                                if o.get('address'): st.markdown(f"**Address:** {o.get('address')}")
+                                if o.get('phone') or o.get('email'):
+                                    st.markdown(f"**Phone:** {o.get('phone')} | **Email:** {o.get('email')}")
+                                if o.get('website'):
+                                    st.markdown(f"[Website]({o.get('website')})")
+                                st.markdown("---")
+                except Exception:
+                    pass
+
             with st.expander("Show Scraped Raw Details"):
                 st.json(raw_event.raw_payload)
 
         with col_canonical:
             st.markdown("### 🏆 Existing Clean Event")
+            if canonical_event.logo_url:
+                st.image(canonical_event.logo_url, width=150)
             st.write(f"**Title:** {canonical_event.title}")
             st.write(f"**Date:** {canonical_event.date_start.strftime('%Y-%m-%d') if canonical_event.date_start else 'N/A'}")
 
@@ -155,7 +180,27 @@ elif page == "Matches to Review":
                     v_name = v_obj.name
             st.write(f"**Venue:** {v_name}")
             st.write(f"**Website:** {canonical_event.official_website}")
+            st.write(f"**Audience:** {canonical_event.audience or 'N/A'}")
+            st.write(f"**Cycle:** {canonical_event.cycle or 'N/A'}")
+            st.write(f"**Industries:** {canonical_event.related_industries or 'N/A'}")
             st.write(f"**Description:** {canonical_event.description}")
+
+            if canonical_event.organizers:
+                import json
+                try:
+                    orgs = json.loads(canonical_event.organizers)
+                    if orgs:
+                        with st.expander("Organizers List"):
+                            for o in orgs:
+                                st.markdown(f"**Name:** {o.get('name')}")
+                                if o.get('address'): st.markdown(f"**Address:** {o.get('address')}")
+                                if o.get('phone') or o.get('email'):
+                                    st.markdown(f"**Phone:** {o.get('phone')} | **Email:** {o.get('email')}")
+                                if o.get('website'):
+                                    st.markdown(f"[Website]({o.get('website')})")
+                                st.markdown("---")
+                except Exception:
+                    pass
 
         st.write("---")
 
@@ -246,11 +291,16 @@ elif page == "Clean Events Browser":
 
         with col_details:
             st.subheader("📋 Event Details")
+            if evt.logo_url:
+                st.image(evt.logo_url, width=150)
             st.write(f"**ID:** {evt.id}")
             st.write(f"**Title:** {evt.title}")
             st.write(f"**Date Start:** {evt.date_start.strftime('%Y-%m-%d')}")
             st.write(f"**Date End:** {evt.date_end.strftime('%Y-%m-%d')}")
             st.write(f"**Website:** {evt.official_website}")
+            st.write(f"**Audience:** {evt.audience or 'N/A'}")
+            st.write(f"**Cycle:** {evt.cycle or 'N/A'}")
+            st.write(f"**Industries:** {evt.related_industries or 'N/A'}")
             st.write(f"**Description:** {evt.description}")
 
             # Resolve venue
@@ -260,6 +310,23 @@ elif page == "Clean Events Browser":
                 if v_obj:
                     v_name = v_obj.name
             st.write(f"**Venue:** {v_name}")
+
+            if evt.organizers:
+                import json
+                try:
+                    orgs = json.loads(evt.organizers)
+                    if orgs:
+                        with st.expander("Organizers List"):
+                            for o in orgs:
+                                st.markdown(f"**Name:** {o.get('name')}")
+                                if o.get('address'): st.markdown(f"**Address:** {o.get('address')}")
+                                if o.get('phone') or o.get('email'):
+                                    st.markdown(f"**Phone:** {o.get('phone')} | **Email:** {o.get('email')}")
+                                if o.get('website'):
+                                    st.markdown(f"[Website]({o.get('website')})")
+                                st.markdown("---")
+                except Exception:
+                    pass
 
             st.write("---")
 
@@ -277,11 +344,19 @@ elif page == "Clean Events Browser":
                 new_title = st.text_input("Title:", evt.title)
                 new_desc = st.text_area("Description:", evt.description)
                 new_website = st.text_input("Website:", evt.official_website or "")
+                new_audience = st.text_input("Audience:", evt.audience or "")
+                new_cycle = st.text_input("Cycle:", evt.cycle or "")
+                new_industries = st.text_input("Industries (comma-separated):", evt.related_industries or "")
+                new_logo_url = st.text_input("Logo URL:", evt.logo_url or "")
 
                 if st.button("Save Direct Edits"):
                     evt.title = new_title
                     evt.description = new_desc
                     evt.official_website = new_website if new_website else None
+                    evt.audience = new_audience if new_audience else None
+                    evt.cycle = new_cycle if new_cycle else None
+                    evt.related_industries = new_industries if new_industries else None
+                    evt.logo_url = new_logo_url if new_logo_url else None
                     evt.updated_at = datetime.utcnow()
                     session.commit()
                     st.success("Direct edits saved successfully!")
