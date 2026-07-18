@@ -29,6 +29,41 @@ def create_tables():
     WorkingBase.metadata.create_all(working_engine)
     init_registry_db()
 
+    # Run auto-migrations for new columns
+    from sqlalchemy import inspect, text
+
+    raw_events_cols = {
+        "parsed_audience": "VARCHAR",
+        "parsed_cycle": "VARCHAR",
+        "parsed_related_industries": "VARCHAR",
+        "parsed_organizers": "VARCHAR",
+        "parsed_logo_url": "VARCHAR"
+    }
+
+    events_cols = {
+        "audience": "VARCHAR",
+        "cycle": "VARCHAR",
+        "related_industries": "VARCHAR",
+        "organizers": "VARCHAR",
+        "logo_url": "VARCHAR"
+    }
+
+    def add_columns_if_missing(engine, table_name, columns_to_add):
+        inspector = inspect(engine)
+        # Check if table exists first
+        if table_name not in inspector.get_table_names():
+            return
+        existing_cols = [c['name'] for c in inspector.get_columns(table_name)]
+        with engine.begin() as conn:
+            for col, col_type in columns_to_add.items():
+                if col not in existing_cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col} {col_type}"))
+                    print(f"Added column {col} to {table_name}")
+
+    add_columns_if_missing(working_engine, "raw_events", raw_events_cols)
+    add_columns_if_missing(working_engine, "events", events_cols)
+    add_columns_if_missing(registry_engine, "events", events_cols)
+
 # Legacy functions updated to use SQLAlchemy
 def insert_event(event_dict):
     """Inserts an event into the working DB using the updated SQLAlchemy session."""

@@ -88,6 +88,11 @@ def run_export_job():
                 reg_event.date_end = working_event.date_end
                 reg_event.official_website = working_event.official_website
                 reg_event.venue_id = registry_venue_id
+                reg_event.audience = working_event.audience
+                reg_event.cycle = working_event.cycle
+                reg_event.related_industries = working_event.related_industries
+                reg_event.organizers = working_event.organizers
+                reg_event.logo_url = working_event.logo_url
             else:
                 # Create new
                 reg_event = RegistryEvent(
@@ -97,7 +102,12 @@ def run_export_job():
                     date_end=working_event.date_end,
                     official_website=working_event.official_website,
                     venue_id=registry_venue_id,
-                    source_system_event_id=working_event.id
+                    source_system_event_id=working_event.id,
+                    audience=working_event.audience,
+                    cycle=working_event.cycle,
+                    related_industries=working_event.related_industries,
+                    organizers=working_event.organizers,
+                    logo_url=working_event.logo_url
                 )
                 registry_session.add(reg_event)
 

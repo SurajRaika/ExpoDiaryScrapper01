@@ -100,11 +100,53 @@ def test_scrape_detail_mock():
     mock_detail_html = """
     <html>
         <body>
-            <h2>Description</h2>
-            This is an amazing tech show in Astana showing advanced tech.
-            <h2>Contact info</h2>
-            <a href="http://mytechshow.com">Official Web Site</a>
-            <a href="mailto:info@mytechshow.com">Event's E-mail</a>
+            <div class="title-line">
+                <img src="/s/astana-power-expo-20887-1.gif" alt="logo" />
+                <h1>ASTANA POWER EXPO 2028</h1>
+            </div>
+            <div class="drac-group">
+                <div class="description">
+                    <h2>Description</h2>This is an amazing tech show in Astana showing advanced tech.
+                </div>
+                <div class="industries">
+                    <h2>Related industries</h2>
+                    <a href="energy.html">Energy Production & Transportation</a>
+                    <a href="electrical.html">Electrical & Electro technical Engineering</a>
+                </div>
+                <div class="audience">
+                    <h2>Audience</h2>
+                    Trade Public
+                </div>
+                <div class="cycle">
+                    <h2>Cycle</h2>
+                    every 2 years
+                </div>
+            </div>
+            <table class="dates">
+                <tbody>
+                    <tr>
+                        <td>on April 2026</td>
+                        <td>Astana (Kazakhstan)</td>
+                        <td>Korme World Trade Center Astana</td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="orgs">
+                <div class="org">
+                    <div class="text">
+                        <a class="orglink" href="org1.html">Iteca</a><br>
+                        Almaty, Kazakhstan<br>
+                        <div class="ev-phone" title="Phone">+7 3272 583434</div>
+                        <div class="ev-fax">+7 3272 583444</div>
+                        <a class="ev-web" href="http://iteca.kz">Web Site</a>
+                        <a class="ev-mail" href="mailto:astana@iteca.kz">E-mail</a>
+                    </div>
+                </div>
+            </div>
+            <div class="more-info">
+                <a class="ev-web" href="http://mytechshow.com">Official Web Site</a>
+                <a class="ev-mail" href="mailto:info@mytechshow.com">Event's E-mail</a>
+            </div>
         </body>
     </html>
     """
@@ -113,6 +155,25 @@ def test_scrape_detail_mock():
     assert detail["description"] == "This is an amazing tech show in Astana showing advanced tech."
     assert detail["parsed_official_website"] == "http://mytechshow.com"
     assert detail["parsed_contact"] == "info@mytechshow.com"
+    assert detail["parsed_audience"] == "Trade Public"
+    assert detail["parsed_cycle"] == "every 2 years"
+    assert detail["parsed_related_industries"] == "Energy Production & Transportation, Electrical & Electro technical Engineering"
+    assert detail["parsed_logo_url"] == "https://www.eventseye.com/s/astana-power-expo-20887-1.gif"
+
+    import json
+    orgs = json.loads(detail["parsed_organizers"])
+    assert len(orgs) == 1
+    assert orgs[0]["name"] == "Iteca"
+    assert orgs[0]["phone"] == "+7 3272 583434"
+    assert orgs[0]["fax"] == "+7 3272 583444"
+    assert orgs[0]["website"] == "http://iteca.kz"
+    assert orgs[0]["email"] == "astana@iteca.kz"
+
+    schedules = json.loads(detail["parsed_schedules"])
+    assert len(schedules) == 1
+    assert schedules[0]["date"] == "April 2026"
+    assert schedules[0]["city"] == "Astana (Kazakhstan)"
+    assert schedules[0]["venue"] == "Korme World Trade Center Astana"
 
 def test_scrape_venue_mock():
     scraper = EventsEyeScraper()

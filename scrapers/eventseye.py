@@ -194,48 +194,240 @@ class EventsEyeScraper(BaseScraper):
                 "raw_payload": {},
                 "description": "",
                 "parsed_official_website": None,
-                "parsed_contact": None
+                "parsed_contact": None,
+                "parsed_audience": None,
+                "parsed_cycle": None,
+                "parsed_related_industries": None,
+                "parsed_organizers": None,
+                "parsed_logo_url": None,
+                "parsed_schedules": None
             }
 
+        import json
         soup = BeautifulSoup(html, "html.parser")
 
-        # Description
+        # 1. Description
+        desc_div = soup.find('div', class_='description')
         desc = ""
-        for h2 in soup.find_all('h2'):
-            if 'description' in h2.get_text().lower():
+        if desc_div:
+            h2 = desc_div.find('h2')
+            if h2:
                 parts = []
-                elem = h2.next_sibling
-                while elem and (not hasattr(elem, 'name') or elem.name not in ['h1', 'h2']):
+                for elem in h2.next_siblings:
                     if hasattr(elem, 'get_text'):
                         parts.append(elem.get_text(strip=True))
                     else:
                         parts.append(str(elem).strip())
-                    elem = elem.next_sibling
                 desc = ' '.join([p for p in parts if p]).strip()
-                break
+            else:
+                desc = desc_div.get_text(strip=True)
+        if not desc:
+            # Fallback to older h2 search
+            for h2 in soup.find_all('h2'):
+                if 'description' in h2.get_text().lower():
+                    parts = []
+                    elem = h2.next_sibling
+                    while elem and (not hasattr(elem, 'name') or elem.name not in ['h1', 'h2']):
+                        if hasattr(elem, 'get_text'):
+                            parts.append(elem.get_text(strip=True))
+                        else:
+                            parts.append(str(elem).strip())
+                        elem = elem.next_sibling
+                    desc = ' '.join([p for p in parts if p]).strip()
+                    break
 
-        # Website and Contact Email
+        # 2. Audience
+        audience = None
+        audience_div = soup.find('div', class_='audience')
+        if audience_div:
+            h2 = audience_div.find('h2')
+            if h2:
+                parts = []
+                for elem in h2.next_siblings:
+                    if hasattr(elem, 'get_text'):
+                        parts.append(elem.get_text(strip=True))
+                    else:
+                        parts.append(str(elem).strip())
+                audience = ' '.join([p for p in parts if p]).strip()
+            else:
+                audience = audience_div.get_text(strip=True)
+
+        # 3. Cycle/Frequency
+        cycle = None
+        cycle_div = soup.find('div', class_='cycle')
+        if cycle_div:
+            h2 = cycle_div.find('h2')
+            if h2:
+                parts = []
+                for elem in h2.next_siblings:
+                    if hasattr(elem, 'get_text'):
+                        parts.append(elem.get_text(strip=True))
+                    else:
+                        parts.append(str(elem).strip())
+                cycle = ' '.join([p for p in parts if p]).strip()
+            else:
+                cycle = cycle_div.get_text(strip=True)
+
+        # 4. Related Industries
+        industries = []
+        industries_div = soup.find('div', class_='industries')
+        if industries_div:
+            for a in industries_div.find_all('a'):
+                industries.append(a.get_text(strip=True))
+        related_industries_str = ", ".join(industries) if industries else None
+
+        # 5. Logo URL
+        logo_url = None
+        logo_div = soup.find('div', class_='title-line')
+        if logo_div:
+            img = logo_div.find('img')
+            if img:
+                src = img.get('src', '')
+                logo_url = 'https://www.eventseye.com' + src if src.startswith('/') else src
+
+        # 6. Organizers
+        organizers = []
+        orgs_div = soup.find('div', class_='orgs')
+        if orgs_div:
+            for org in orgs_div.find_all('div', class_='org'):
+                org_link = org.find('a', class_='orglink')
+                org_name = org_link.get_text(strip=True) if org_link else ""
+
+                text_div = org.find('div', class_='text')
+                org_address = ""
+                org_phone = ""
+                org_fax = ""
+                org_web = ""
+                org_email = ""
+                if text_div:
+                    p_div = text_div.find('div', class_='ev-phone')
+                    if p_div:
+                        org_phone = p_div.get_text(strip=True).replace("Phone for " + org_name, "").strip()
+                        if not org_phone and p_div.get('title'):
+                            org_phone = p_div.get('title')
+                    f_div = text_div.find('div', class_='ev-fax')
+                    if f_div:
+                        org_fax = f_div.get_text(strip=True).strip()
+                    w_link = text_div.find('a', class_='ev-web')
+                    if w_link:
+                        org_web = w_link.get('href', '').strip()
+                    m_link = text_div.find('a', class_='ev-mail')
+                    if m_link:
+                        org_email = m_link.get('href', '').replace('mailto:', '').strip()
+
+                    lines = [l.strip() for l in text_div.get_text().split('\n') if l.strip()]
+                    addr_lines = []
+                    for l in lines:
+                        if l in ['Web Site', 'E-mail', 'Google maps', 'Find a hotel']:
+                            continue
+                        if org_name and org_name in l:
+                            continue
+                        if org_phone and org_phone in l:
+                            continue
+                        if org_fax and org_fax in l:
+                            continue
+                        if org_web and org_web in l:
+                            continue
+                        if org_email and org_email in l:
+                            continue
+                        if l.startswith('+') or l.startswith('Phone') or l.startswith('Fax'):
+                            continue
+                        addr_lines.append(l)
+                    org_address = ", ".join(addr_lines)
+
+                organizers.append({
+                    "name": org_name,
+                    "address": org_address,
+                    "phone": org_phone,
+                    "fax": org_fax,
+                    "website": org_web,
+                    "email": org_email
+                })
+
+        # 7. Schedules
+        schedules = []
+        dates_table = soup.find('table', class_='dates')
+        if dates_table:
+            tbody = dates_table.find('tbody')
+            if tbody:
+                for row in tbody.find_all('tr'):
+                    tds = row.find_all('td')
+                    if len(tds) >= 3:
+                        date_text = tds[0].get_text(strip=True)
+                        if date_text.lower().startswith('on '):
+                            date_text = date_text[3:]
+                        city_text = tds[1].get_text(strip=True)
+                        venue_text = tds[2].get_text(strip=True)
+                        schedules.append({
+                            "date": date_text,
+                            "city": city_text,
+                            "venue": venue_text
+                        })
+
+        # 8. Event Website & Contact Info
         website = None
         contact_email = None
-        for a in soup.find_all('a'):
-            href = a.get('href', '')
-            text = a.get_text(strip=True)
-            if 'official web site' in text.lower():
-                website = href
-            elif href.startswith('mailto:'):
-                email = href.replace('mailto:', '').strip()
-                if email and not contact_email:
-                    contact_email = email
+        event_phone = ""
+        event_fax = ""
+
+        more_info_div = soup.find('div', class_='more-info')
+        if more_info_div:
+            p_div = more_info_div.find('div', class_='ev-phone')
+            if p_div:
+                event_phone = p_div.get_text(strip=True).strip()
+            f_div = more_info_div.find('div', class_='ev-fax')
+            if f_div:
+                event_fax = f_div.get_text(strip=True).strip()
+
+            web_link = more_info_div.find('a', class_='ev-web')
+            if web_link:
+                website = web_link.get('href', '').strip()
+
+            mail_links = more_info_div.find_all('a', class_='ev-mail')
+            emails = []
+            for ml in mail_links:
+                href = ml.get('href', '')
+                if href.startswith('mailto:'):
+                    emails.append(href.replace('mailto:', '').strip())
+            contact_email = ", ".join([e for e in emails if e]) if emails else None
+
+        # Fallback website/email parsing if more-info was not parsed or returned empty
+        if not website or not contact_email:
+            for a in soup.find_all('a'):
+                href = a.get('href', '')
+                text = a.get_text(strip=True)
+                if 'official web site' in text.lower() and not website:
+                    website = href
+                elif href.startswith('mailto:') and not contact_email:
+                    email = href.replace('mailto:', '').strip()
+                    if email:
+                        contact_email = email
+
+        raw_payload = {
+            "description": desc,
+            "official_website": website,
+            "email": contact_email,
+            "audience": audience,
+            "cycle": cycle,
+            "related_industries": industries,
+            "organizers": organizers,
+            "schedules": schedules,
+            "event_phone": event_phone,
+            "event_fax": event_fax,
+            "logo_url": logo_url
+        }
 
         return {
-            "raw_payload": {
-                "description": desc,
-                "official_website": website,
-                "email": contact_email
-            },
+            "raw_payload": raw_payload,
             "description": desc,
             "parsed_official_website": website,
-            "parsed_contact": contact_email
+            "parsed_contact": contact_email,
+            "parsed_audience": audience,
+            "parsed_cycle": cycle,
+            "parsed_related_industries": related_industries_str,
+            "parsed_organizers": json.dumps(organizers) if organizers else None,
+            "parsed_logo_url": logo_url,
+            "parsed_schedules": json.dumps(schedules) if schedules else None
         }
 
     def scrape_venue(self, venue_url_or_name: str, html: str = None) -> Dict[str, Any]:

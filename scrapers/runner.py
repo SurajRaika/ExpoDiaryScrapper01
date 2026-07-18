@@ -102,6 +102,7 @@ def run_scraper_for_source(source_id: int, custom_html: str = None) -> int:
 
             detail_payload = {}
             venue_payload = {}
+            detail_data = {}
 
             if needs_enrichment:
                 try:
@@ -145,11 +146,22 @@ def run_scraper_for_source(source_id: int, custom_html: str = None) -> int:
                 existing_raw.last_seen_at = datetime.utcnow()
                 existing_raw.raw_payload = merged_raw_payload
                 existing_raw.scrape_run_id = run.id
-                # Only update normalized fields if they were missing
-                if not existing_raw.parsed_official_website:
-                    existing_raw.parsed_official_website = item.get("parsed_official_website") or detail_payload.get("parsed_official_website")
-                if not existing_raw.parsed_contact:
-                    existing_raw.parsed_contact = item.get("parsed_contact") or detail_payload.get("parsed_contact")
+                # Only update normalized fields if they were missing and we actually enriched
+                if detail_data:
+                    if not existing_raw.parsed_official_website:
+                        existing_raw.parsed_official_website = item.get("parsed_official_website") or detail_data.get("parsed_official_website")
+                    if not existing_raw.parsed_contact:
+                        existing_raw.parsed_contact = item.get("parsed_contact") or detail_data.get("parsed_contact")
+                    if not existing_raw.parsed_audience:
+                        existing_raw.parsed_audience = detail_data.get("parsed_audience")
+                    if not existing_raw.parsed_cycle:
+                        existing_raw.parsed_cycle = detail_data.get("parsed_cycle")
+                    if not existing_raw.parsed_related_industries:
+                        existing_raw.parsed_related_industries = detail_data.get("parsed_related_industries")
+                    if not existing_raw.parsed_organizers:
+                        existing_raw.parsed_organizers = detail_data.get("parsed_organizers")
+                    if not existing_raw.parsed_logo_url:
+                        existing_raw.parsed_logo_url = detail_data.get("parsed_logo_url")
             else:
                 raw_evt = RawEvent(
                     source_id=source.id,
@@ -162,8 +174,13 @@ def run_scraper_for_source(source_id: int, custom_html: str = None) -> int:
                     parsed_date_end=item.get("parsed_date_end"),
                     parsed_venue_name=item.get("parsed_venue_name"),
                     parsed_venue_address=item.get("parsed_venue_address"),
-                    parsed_official_website=item.get("parsed_official_website") or detail_payload.get("parsed_official_website"),
-                    parsed_contact=item.get("parsed_contact") or detail_payload.get("parsed_contact"),
+                    parsed_official_website=item.get("parsed_official_website") or detail_data.get("parsed_official_website"),
+                    parsed_contact=item.get("parsed_contact") or detail_data.get("parsed_contact"),
+                    parsed_audience=detail_data.get("parsed_audience"),
+                    parsed_cycle=detail_data.get("parsed_cycle"),
+                    parsed_related_industries=detail_data.get("parsed_related_industries"),
+                    parsed_organizers=detail_data.get("parsed_organizers"),
+                    parsed_logo_url=detail_data.get("parsed_logo_url"),
                     first_seen_at=datetime.utcnow(),
                     last_seen_at=datetime.utcnow(),
                     scrape_run_id=run.id,
