@@ -1,0 +1,163 @@
+
+Collecting usage statistics. To deactivate, set browser.gatherUsageStats to false.
+
+2026-07-17 20:57:26.538 Uvicorn server started on :::8501
+
+  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8501
+  Network URL: http://192.168.0.2:8501
+  External URL: http://34.133.87.101:8501
+
+Exception in thread ScriptRunner.scriptThread:
+Traceback (most recent call last):
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/threading.py", line 1075, in _bootstrap_inner
+    self.run()
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/threading.py", line 1012, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/site-packages/streamlit/runtime/scriptrunner/script_runner.py", line 418, in _run_script_thread
+    self._run_script(request.rerun_data)
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/site-packages/streamlit/runtime/scriptrunner/script_runner.py", line 853, in _run_script
+    self._on_script_finished(ctx, finished_event, premature_stop)
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/site-packages/streamlit/runtime/scriptrunner/script_runner.py", line 881, in _on_script_finished
+    self.on_event.send(self, event=event)
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/site-packages/blinker/base.py", line 249, in send
+    result = receiver(sender, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/site-packages/streamlit/runtime/app_session.py", line 598, in _on_scriptrunner_event
+    self._event_loop.call_soon_threadsafe(
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/asyncio/base_events.py", line 844, in call_soon_threadsafe
+    self._check_closed()
+  File "/home/jules/.pyenv/versions/3.12.13/lib/python3.12/asyncio/base_events.py", line 545, in _check_closed
+    raise RuntimeError('Event loop is closed')
+RuntimeError: Event loop is closed
+
+Enriching event: https://www.eventseye.com/fairs/f-gwpf-grandeur-world-pet-fair-ningbo-34092-1.html
+Website Opened
+Scraping venue details for: Ningbo International Conference & Exhibition Center
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-handica-1183-1.html
+Enriching event: https://www.eventseye.com/fairs/f-handica-1183-1.html
+Website Opened
+Scraping venue details for: Eurexpo
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-hanoi-plas-27750-1.html
+Enriching event: https://www.eventseye.com/fairs/f-hanoi-plas-27750-1.html
+Website Opened
+Scraping venue details for: I.C.E. Hanoi (Cung Van Hoa)
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-heavy-mach-27279-1.html
+Enriching event: https://www.eventseye.com/fairs/f-heavy-mach-27279-1.html
+Website Opened
+Scraping venue details for: Kuala Lumpur Convention Centre (KLCC)
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-hemus-3032-1.html
+Enriching event: https://www.eventseye.com/fairs/f-hemus-3032-1.html
+Website Opened
+Scraping venue details for: International Fair Plovdiv
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-hospitality-design-chicago-cityscene-32456-1.html
+Enriching event: https://www.eventseye.com/fairs/f-hospitality-design-chicago-cityscene-32456-1.html
+Website Opened
+Scraping venue details for: Hyatt Centric Chicago Magnificent Mile
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-indonesia-international-industrial-week-32408-1.html
+Enriching event: https://www.eventseye.com/fairs/f-indonesia-international-industrial-week-32408-1.html
+Website Opened
+Scraping venue details for: Jakarta International Expo (JIExpo)
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-intertraffic-china-1539-1.html
+Enriching event: https://www.eventseye.com/fairs/f-intertraffic-china-1539-1.html
+Website Opened
+Scraping venue details for: Shanghai New International Expo Centre - SNIEC
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-istanbul-prohunt-22772-1.html
+Enriching event: https://www.eventseye.com/fairs/f-istanbul-prohunt-22772-1.html
+Website Opened
+Scraping venue details for: Istanbul Expo Center / Istanbul Fuar Merkezi / CNR Expo
+Website Opened
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-istanbul-retail-days-6175-1.html
+Enriching event: https://www.eventseye.com/fairs/f-istanbul-retail-days-6175-1.html
+Website Opened
+Scraping venue details for: Haliç Congress Center
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-komatek-34097-1.html
+Enriching event: https://www.eventseye.com/fairs/f-komatek-34097-1.html
+Website Opened
+Scraping venue details for: Istanbul Expo Center / Istanbul Fuar Merkezi / CNR Expo
+Website Opened
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-lasys-8369-1.html
+Enriching event: https://www.eventseye.com/fairs/f-lasys-8369-1.html
+Website Opened
+Scraping venue details for: New Stuttgart Trade Fair Centre
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-lift-expo-uzbekistan-31626-1.html
+Enriching event: https://www.eventseye.com/fairs/f-lift-expo-uzbekistan-31626-1.html
+Website Opened
+Scraping venue details for: Anhor Park Exhibition Area
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-lithium-latin-america-30061-1.html
+Enriching event: https://www.eventseye.com/fairs/f-lithium-latin-america-30061-1.html
+Website Opened
+Scraping venue details for: Buenos Aires (Argentina)
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-luxury-event-france-32745-1.html
+Enriching event: https://www.eventseye.com/fairs/f-luxury-event-france-32745-1.html
+Website Opened
+Scraping venue details for: Paris (France)
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-maintec-33017-1.html
+Enriching event: https://www.eventseye.com/fairs/f-maintec-33017-1.html
+Website Opened
+Scraping venue details for: National Exhibition Centre
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-manufacturing-digitalisation-summit-33036-1.html
+Enriching event: https://www.eventseye.com/fairs/f-manufacturing-digitalisation-summit-33036-1.html
+Website Opened
+Scraping venue details for: National Exhibition Centre
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-mena-desalination-forum-32570-1.html
+Enriching event: https://www.eventseye.com/fairs/f-mena-desalination-forum-32570-1.html
+Website Opened
+Scraping venue details for: Conrad Abu Dhabi Etihad Towers
+Genuinely new event found! Counter reset to 0: https://www.eventseye.com/fairs/f-mena-stormwater-and-waste-water-forum-32569-1.html
+Enriching event: https://www.eventseye.com/fairs/f-mena-stormwater-and-waste-water-forum-32569-1.html
+Website Opened
+Scraping venue details for: Conrad Abu Dhabi Etihad Towers
+ScrapeRun 1 completed successfully. Found: 450, New: 450, Known: 0, Stopped early: False
+Running scraper EventsEyeScraper for source EventsEye...
+Website Opened
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_april_0.html
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_april_0_1.html
+Website Opened
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_april_0_2.html
+Website Opened
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_may_0.html
+Website Opened
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_may_0_1.html
+Website Opened
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_may_0_2.html
+Website Opened
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_june_0.html
+Website Opened
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_june_0_1.html
+Website Opened
+Scraping page: https://www.eventseye.com/fairs/d1_trade-shows_june_0_2.html
+Website Opened
+Rolling known counter incremented: 1/8 for https://www.eventseye.com/fairs/f-a-festa-di-l-oliu-novu-19370-1.html
+Enriching event: https://www.eventseye.com/fairs/f-a-festa-di-l-oliu-novu-19370-1.html
+Website Opened
+Scraping venue details for: Sainte Lucie de Tallano (France)
+Rolling known counter incremented: 2/8 for https://www.eventseye.com/fairs/f-art3f-barcelone-30281-1.html
+Enriching event: https://www.eventseye.com/fairs/f-art3f-barcelone-30281-1.html
+Website Opened
+Scraping venue details for: Fira de Barcelona - Recinto Montjuïc
+Rolling known counter incremented: 3/8 for https://www.eventseye.com/fairs/f-astana-power-expo-20887-1.html
+Enriching event: https://www.eventseye.com/fairs/f-astana-power-expo-20887-1.html
+Website Opened
+Scraping venue details for: Korme World Trade Center Astana
+Rolling known counter incremented: 4/8 for https://www.eventseye.com/fairs/f-atex-african-technology-expertise-expo-34489-1.html
+Enriching event: https://www.eventseye.com/fairs/f-atex-african-technology-expertise-expo-34489-1.html
+Website Opened
+Scraping venue details for: Palais des Congrès de Tunis
+Rolling known counter incremented: 5/8 for https://www.eventseye.com/fairs/f-canadian-dairy-xpo-33108-1.html
+Enriching event: https://www.eventseye.com/fairs/f-canadian-dairy-xpo-33108-1.html
+Website Opened
+Scraping venue details for: XPO Location
+Rolling known counter incremented: 6/8 for https://www.eventseye.com/fairs/f-cbme-india-19558-1.html
+Enriching event: https://www.eventseye.com/fairs/f-cbme-india-19558-1.html
+Website Opened
+Scraping venue details for: Jio World Centre
+Rolling known counter incremented: 7/8 for https://www.eventseye.com/fairs/f-china-international-green-food-organic-food-exhibition-beijing-13423-1.html
+Enriching event: https://www.eventseye.com/fairs/f-china-international-green-food-organic-food-exhibition-beijing-13423-1.html
+Website Opened
+Scraping venue details for: China International Exhibition Centre (CIEC)
+Rolling known counter incremented: 8/8 for https://www.eventseye.com/fairs/f-cmexpo-construction-expo-astana-33240-1.html
+Early stop triggered! 8 consecutive already-known events seen.
+ScrapeRun 2 completed successfully. Found: 8, New: 0, Known: 8, Stopped early: True
+  Stopping...
